@@ -1,4 +1,7 @@
+console.log("TEST KEY:", process.env.GROQ_API_KEY);
+
 console.log("ENV CHECK:", process.env.GROQ_API_KEY);
+console.log("RAILWAY KEY:", process.env.GROQ_API_KEY);
 
 
 require("dotenv").config();
