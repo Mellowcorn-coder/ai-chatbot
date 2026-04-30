@@ -1,3 +1,12 @@
+console.log("ENV CHECK:", process.env.GROQ_API_KEY);
+
+
+require("dotenv").config();
+
+console.log("ENV KEY EXISTS:", !!process.env.GROQ_API_KEY);
+console.log("ENV KEY VALUE:", process.env.GROQ_API_KEY);
+
+
 console.log("SERVER FILE IS RUNNING");
 
 require("dotenv").config();
