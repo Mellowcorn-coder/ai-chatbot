@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Chat — Powered by Groq</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    /* ── CSS Variables ────────────────────────────────────── */
+    :root {
+      --bg:        #0a0c0f;
+      --surface:   #111418;
+      --border:    #1e2530;
+      --accent:    #00e5ff;
+      --accent2:   #7b5ea7;
+      --text:      #c8d6e5;
+      --text-dim:  #4a5a6e;
+      --user-bg:   #0d1f2d;
+      --ai-bg:     #0f1a10;
+      --error:     #ff4f6a;
+      --radius:    10px;
+      --mono:      'JetBrains Mono', monospace;
+      --sans:      'Syne', sans-serif;
+    }
+
+    /* ── Reset ────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 14px;
+      line-height: 1.65;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ── Scanline overlay ─────────────────────────────────── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,0,0,0.06) 2px,
+        rgba(0,0,0,0.06) 4px
+      );
+      pointer-events: none;
+      z-index: 9999;
+    }
+
+    /* ── Header ───────────────────────────────────────────── */
+    header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 14px 24px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      flex-shrink: 0;
+    }
+
+    .logo-dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent), 0 0 20px var(--accent);
+      animation: pulse 2s ease-in-out infinite;
+      flex-shrink: 0;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50%       { opacity: 0.5; transform: scale(0.85); }
+    }
+
+    header h1 {
+      font-family: var(--sans);
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #fff;
+      text-transform: uppercase;
+    }
+
+    .model-badge {
+      margin-left: auto;
+      font-size: 10px;
+      font-family: var(--mono);
+      color: var(--text-dim);
+      border: 1px solid var(--border);
+      padding: 3px 8px;
+      border-radius: 4px;
+      letter-spacing: 0.06em;
+    }
+
+    /* ── Chat container ───────────────────────────────────── */
+    #chat-container {
+      flex: 1;
+      overflow-y: auto;
+      padding: 28px 0;
+      scroll-behavior: smooth;
+    }
+    #chat-container::-webkit-scrollbar { width: 4px; }
+    #chat-container::-webkit-scrollbar-track { background: transparent; }
+    #chat-container::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+    #messages {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* ── Empty state ──────────────────────────────────────── */
+    #empty-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 60px 24px;
+      color: var(--text-dim);
+      text-align: center;
+    }
+    #empty-state .big-icon {
+      font-size: 40px;
+      line-height: 1;
+      filter: grayscale(0.4);
+    }
+    #empty-state p {
+      font-family: var(--sans);
+      font-size: 16px;
+      color: #2a3a4a;
+    }
+    #empty-state small {
+      font-size: 11px;
+      letter-spacing: 0.05em;
+    }
+
+    /* ── Message bubbles ──────────────────────────────────── */
+    .message {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      animation: fadeUp 0.25s ease both;
+    }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .msg-label {
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      padding: 0 4px;
+    }
+
+    .message.user .msg-label { color: rgba(0,229,255,0.5); }
+    .message.ai   .msg-label { color: rgba(123,94,167,0.7); }
+
+    .msg-bubble {
+      padding: 14px 18px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      line-height: 1.7;
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-width: 100%;
+    }
+
+    .message.user .msg-bubble {
+      background: var(--user-bg);
+      border-color: rgba(0,229,255,0.15);
+      color: #d0e8f5;
+    }
+
+    .message.ai .msg-bubble {
+      background: var(--ai-bg);
+      border-color: rgba(123,94,167,0.2);
+      color: var(--text);
+    }
+
+    /* Code blocks inside AI reply */
+    .msg-bubble code {
+      background: rgba(255,255,255,0.05);
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 0.9em;
+      color: var(--accent);
+    }
+
+    /* ── Thinking indicator ───────────────────────────────── */
+    #thinking {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 18px;
+      border-radius: var(--radius);
+      border: 1px solid rgba(123,94,167,0.2);
+      background: var(--ai-bg);
+      color: var(--text-dim);
+      font-size: 12px;
+      max-width: 780px;
+      margin: 0 auto;
+      width: calc(100% - 48px);
+      animation: fadeUp 0.2s ease both;
+    }
+    #thinking.visible { display: flex; }
+
+    .dots span {
+      display: inline-block;
+      width: 5px; height: 5px;
+      border-radius: 50%;
+      background: var(--accent2);
+      animation: bounce 1.2s ease-in-out infinite;
+    }
+    .dots span:nth-child(2) { animation-delay: 0.2s; }
+    .dots span:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes bounce {
+      0%, 80%, 100% { transform: translateY(0); opacity: 0.4; }
+      40%            { transform: translateY(-5px); opacity: 1; }
+    }
+
+    /* ── Input area ───────────────────────────────────────── */
+    #input-area {
+      flex-shrink: 0;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      padding: 16px 24px;
+    }
+
+    #input-row {
+      display: flex;
+      gap: 10px;
+      max-width: 780px;
+      margin: 0 auto;
+    }
+
+    #user-input {
+      flex: 1;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 13px;
+      padding: 12px 16px;
+      resize: none;
+      min-height: 48px;
+      max-height: 180px;
+      transition: border-color 0.2s, box-shadow 0.2s;
+      line-height: 1.6;
+      overflow-y: auto;
+    }
+    #user-input::placeholder { color: var(--text-dim); }
+    #user-input:focus {
+      outline: none;
+      border-color: rgba(0,229,255,0.35);
+      box-shadow: 0 0 0 3px rgba(0,229,255,0.07);
+    }
+
+    #send-btn {
+      flex-shrink: 0;
+      background: var(--accent);
+      color: var(--bg);
+      border: none;
+      border-radius: var(--radius);
+      padding: 0 20px;
+      font-family: var(--sans);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.1s;
+      align-self: flex-end;
+      height: 48px;
+      min-width: 80px;
+    }
+    #send-btn:hover:not(:disabled) { opacity: 0.85; }
+    #send-btn:active:not(:disabled) { transform: scale(0.97); }
+    #send-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    /* ── Footer hint ──────────────────────────────────────── */
+    #hint {
+      text-align: center;
+      font-size: 10px;
+      color: var(--text-dim);
+      margin-top: 8px;
+      letter-spacing: 0.04em;
+    }
+
+    /* ── Error toast ──────────────────────────────────────── */
+    #error-toast {
+      display: none;
+      position: fixed;
+      bottom: 90px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(255,79,106,0.15);
+      border: 1px solid rgba(255,79,106,0.4);
+      color: #ff8a9a;
+      padding: 10px 20px;
+      border-radius: 8px;
+      font-size: 12px;
+      z-index: 1000;
+      animation: fadeUp 0.2s ease;
+      max-width: 90%;
+      text-align: center;
+    }
+    #error-toast.visible { display: block; }
+
+    /* ── Responsive ───────────────────────────────────────── */
+    @media (max-width: 600px) {
+      #messages, #input-row { padding: 0 14px; }
+      header { padding: 12px 14px; }
+      #input-area { padding: 12px 14px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ── Header ── -->
+<header>
+  <div class="logo-dot"></div>
+  <h1>AI Chat</h1>
+  <span class="model-badge">llama-3.1-8b · groq</span>
+</header>
+
+<!-- ── Chat ── -->
+<div id="chat-container">
+  <div id="messages">
+    <div id="empty-state">
+      <div class="big-icon">⚡</div>
+      <p>Start a conversation</p>
+      <small>Powered by Groq — ultra-fast inference</small>
+    </div>
+  </div>
+
+  <!-- Thinking indicator lives outside #messages so it stays at the bottom -->
+  <div id="thinking" role="status" aria-live="polite">
+    <div class="dots">
+      <span></span><span></span><span></span>
+    </div>
+    AI is thinking…
+  </div>
+</div>
+
+<!-- ── Input ── -->
+<div id="input-area">
+  <div id="input-row">
+    <textarea
+      id="user-input"
+      rows="1"
+      placeholder="Type a message… (Enter to send, Shift+Enter for newline)"
+      aria-label="Chat message"
+      autocomplete="off"
+      spellcheck="true"
+    ></textarea>
+    <button id="send-btn" aria-label="Send message">Send</button>
+  </div>
+  <p id="hint">Enter ↵ to send &nbsp;·&nbsp; Shift+Enter for new line</p>
+</div>
+
+<!-- ── Error toast ── -->
+<div id="error-toast" role="alert"></div>
+
+<script>
+  /* ── DOM refs ─────────────────────────────────────────── */
+  const messagesEl  = document.getElementById("messages");
+  const emptyState  = document.getElementById("empty-state");
+  const thinkingEl  = document.getElementById("thinking");
+  const inputEl     = document.getElementById("user-input");
+  const sendBtn     = document.getElementById("send-btn");
+  const errorToast  = document.getElementById("error-toast");
+  const chatContainer = document.getElementById("chat-container");
+
+  /* ── Conversation history (sent to backend for context) ── */
+  let history = [];
+  let isLoading = false;
+  let errorTimer = null;
+
+  /* ── Auto-resize textarea ────────────────────────────── */
+  inputEl.addEventListener("input", () => {
+    inputEl.style.height = "auto";
+    inputEl.style.height = Math.min(inputEl.scrollHeight, 180) + "px";
+  });
+
+  /* ── Enter = send, Shift+Enter = newline ─────────────── */
+  inputEl.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+
+  sendBtn.addEventListener("click", sendMessage);
+
+  /* ── Show / hide error toast ─────────────────────────── */
+  function showError(msg) {
+    errorToast.textContent = msg;
+    errorToast.classList.add("visible");
+    clearTimeout(errorTimer);
+    errorTimer = setTimeout(() => errorToast.classList.remove("visible"), 5000);
+  }
+
+  /* ── Append a message bubble ─────────────────────────── */
+  function appendMessage(role, text) {
+    // Remove empty state on first message
+    if (emptyState) emptyState.remove();
+
+    const wrap = document.createElement("div");
+    wrap.className = `message ${role}`;
+
+    const label = document.createElement("div");
+    label.className = "msg-label";
+    label.textContent = role === "user" ? "You" : "Assistant";
+
+    const bubble = document.createElement("div");
+    bubble.className = "msg-bubble";
+    bubble.textContent = text;          // safe: textContent, not innerHTML
+
+    wrap.appendChild(label);
+    wrap.appendChild(bubble);
+    messagesEl.appendChild(wrap);
+
+    // Scroll to bottom
+    chatContainer.scrollTop = chatContainer.scrollHeight;
+
+    return bubble; // returned so we can update it (streaming future use)
+  }
+
+  /* ── Set loading state ───────────────────────────────── */
+  function setLoading(loading) {
+    isLoading = loading;
+    sendBtn.disabled = loading;
+    inputEl.disabled = loading;
+    if (loading) {
+      thinkingEl.classList.add("visible");
+      chatContainer.scrollTop = chatContainer.scrollHeight;
+    } else {
+      thinkingEl.classList.remove("visible");
+      inputEl.focus();
+    }
+  }
+
+  /* ── Main send function ──────────────────────────────── */
+  async function sendMessage() {
+    if (isLoading) return;
+
+    const text = inputEl.value.trim();
+    if (!text) return;
+
+    // Clear input & reset height
+    inputEl.value = "";
+    inputEl.style.height = "auto";
+
+    // Render user message
+    appendMessage("user", text);
+
+    // Update local history
+    history.push({ role: "user", content: text });
+
+    // Set loading
+    setLoading(true);
+
+    try {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: text, history: history.slice(0, -1) }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        // Server returned an error object
+        throw new Error(data.error || `Server error ${res.status}`);
+      }
+
+      if (!data.reply) {
+        throw new Error("Empty response from server.");
+      }
+
+      // Render AI reply
+      appendMessage("ai", data.reply);
+
+      // Update history with assistant reply
+      history.push({ role: "assistant", content: data.reply });
+
+      // Cap history to last 20 items client-side
+      if (history.length > 20) history = history.slice(-20);
+
+    } catch (err) {
+      console.error("Chat error:", err);
+      showError("⚠ " + (err.message || "Something went wrong. Please try again."));
+      // Remove the last user message from history on error so the user can retry
+      if (history[history.length - 1]?.role === "user") history.pop();
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // Focus input on load
+  inputEl.focus();
+</script>
+</body>
+</html>
